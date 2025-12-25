@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blue Stop Stopwatch</title>
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Roboto+Mono:wght@400;700&family=Roboto:wght@400;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --neon-green: #ccff00;
+            --stop-red: #ff3b30;
+            --dark-bg: #121212;
+            --text-color: #ffffff;
+            --header-bg: #1a1a1a;
+            
+            /* ألوان التمييز */
+            --longest-lap-color: #00ff00; /* أخضر للأطول */
+            --shortest-lap-color: #ff3b30; /* أحمر للأقصر */
+            --stop-row-color: #3ea6ff;    /* أزرق لسطر التوقف */
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            height: 100vh; width: 100vw;
+            background-color: var(--dark-bg);
+            display: flex; flex-direction: column;
+            font-family: 'Bebas Neue', sans-serif;
+            overflow: hidden; color: var(--text-color);
+        }
+
+        /* --- القسم العلوي --- */
+        .display-area {
+            height: 45%; flex-shrink: 0;
+            background-color: var(--neon-green);
+            color: #000;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            position: relative;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5); z-index: 10;
+        }
+
+        .lap-timer-label { font-family: 'Roboto', sans-serif; font-weight: 900; font-size: 4vmin; letter-spacing: 2px; opacity: 0.8; margin-bottom: -1vmin; }
+        .main-time { font-size: 32vmin; line-height: 0.9; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+        .milliseconds { font-size: 0.5em; vertical-align: baseline; }
+        .total-time-box { background: rgba(0,0,0,0.1); padding: 5px 20px; border-radius: 20px; display: flex; flex-direction: column; align-items: center; margin-top: 10px; }
+        .total-label { font-family: 'Roboto', sans-serif; font-size: 10px; font-weight: bold; opacity: 0.7; }
+        .total-time { font-family: 'Roboto Mono', monospace; font-size: 6vmin; font-weight: 700; }
+
+        /* --- القسم السفلي --- */
+        .controls-area {
+            height: 55%; flex-grow: 1;
+            background-color: var(--dark-bg);
+            display: flex; flex-direction: column;
+            align-items: center; padding-top: 20px;
+            overflow: hidden; 
+        }
+
+        .buttons-row { display: flex; justify-content: center; align-items: center; gap: 20px; margin-bottom: 15px; width: 100%; flex-shrink: 0; }
+
+        .main-btn {
+            width: 18vmin; height: 18vmin; border-radius: 50%; background: var(--neon-green);
+            border: none; cursor: pointer; display: flex; justify-content: center; align-items: center;
+            box-shadow: 0 0 20px rgba(204, 255, 0, 0.2); transition: all 0.2s;
+        }
+        .main-btn:active { transform: scale(0.95); }
+        .main-btn.paused { background: #ffa500; }
+        .btn-icon { width: 35%; height: 35%; fill: #000; }
+
+        .side-btn {
+            width: 13vmin; height: 13vmin; border-radius: 50%;
+            background: rgba(255,255,255,0.1); border: 2px solid rgba(255,255,255,0.2);
+            color: #fff; font-family: 'Roboto', sans-serif; font-size: 12px; font-weight: bold;
+            cursor: pointer; display: flex; flex-direction: column; justify-content: center; align-items: center;
+            transition: all 0.2s;
+        }
+        .side-btn:disabled { opacity: 0.3; cursor: default; }
+        .side-btn:active:not(:disabled) { background: rgba(255,255,255,0.2); }
+        .side-btn.stop-btn { border-color: rgba(255, 59, 48, 0.5); background: rgba(255, 59, 48, 0.1); color: #ff3b30; }
+        .side-btn.stop-btn:active:not(:disabled) { background: rgba(255, 59, 48, 0.3); }
+
+        /* --- الجدول --- */
+        .table-container {
+            width: 100%; flex-grow: 1; display: flex; flex-direction: column;
+            background: #0a0a0a; border-top: 1px solid #333; min-height: 0;
+            overflow: hidden;
+        }
+
+        .table-header {
+            display: flex; justify-content: space-between; padding: 10px 20px;
+            background-color: var(--header-bg); border-bottom: 1px solid #333;
+            font-family: 'Roboto', sans-serif; font-size: 12px; font-weight: bold;
+            color: #888; text-transform: uppercase; flex-shrink: 0;
+            position: relative;
+            padding-right: 20px;
+        }
+        
+        .col-index { width: 50px; text-align: left; }
+        .col-lap { flex: 1; text-align: center; color: var(--neon-green); }
+        .col-total { 
+            flex: 1; 
+            text-align: right; 
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 8px;
+            position: relative;
+        }
+
+        .laps-list {
+            flex-grow: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding: 30px 20px;
+            -webkit-overflow-scrolling: touch;
+            max-height: calc(80% - 40px);
+            min-height: 0;
+        }
+
+        .lap-row {
+            display: flex; justify-content: space-between; align-items: center; padding: 12px 0;
+            border-bottom: 1px solid #222; font-family: 'Roboto Mono', monospace;
+            font-size: 14px; color: #aaa; transition: color 0.1s ease;
+            min-height: 44px;
+            flex-shrink: 0;
+        }
+
+        .lap-row .lap-time { color: #fff; font-weight: bold; flex: 1; text-align: center; }
+        .lap-row .total-time-col { flex: 1; text-align: right; }
+
+        /* --- زر النسخ الفردي --- */
+        .copy-btn {
+            background: transparent; border: none; cursor: pointer;
+            color: #444; margin-left: 15px; padding: 5px;
+            display: flex; align-items: center; justify-content: center;
+            transition: all 0.2s ease;
+            width: 30px; height: 30px; border-radius: 5px;
+            flex-shrink: 0;
+        }
+        .copy-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+        .copy-btn:active { transform: scale(0.9); }
+        .copy-btn svg { width: 16px; height: 16px; fill: currentColor; }
+        .copy-btn.copied { color: var(--neon-green) !important; }
+
+        /* --- زر نسخ جميع الـ laps (داخل كلمة TOTAL) --- */
+        .copy-all-btn {
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            color: #888;
+            padding: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            width: 24px;
+            height: 24px;
+            border-radius: 4px;
+            margin-left: 5px;
+        }
+
+        .copy-all-btn:hover {
+            background: rgba(255,255,255,0.1);
+            color: #fff;
+        }
+
+        .copy-all-btn:active {
+            transform: scale(0.9);
+        }
+
+        .copy-all-btn svg {
+            width: 14px;
+            height: 14px;
+            fill: currentColor;
+        }
+
+        .copy-all-btn.copied {
+            color: var(--neon-green) !important;
+        }
+
+        /* --- الألوان الخاصة --- */
+        
+        .lap-row.longest-lap .col-index, 
+        .lap-row.longest-lap .lap-time, 
+        .lap-row.longest-lap .total-time-col { 
+            color: var(--longest-lap-color) !important;
+            text-shadow: 0 0 5px rgba(0, 255, 0, 0.2);
+        }
+
+        .lap-row.shortest-lap .col-index, 
+        .lap-row.shortest-lap .lap-time, 
+        .lap-row.shortest-lap .total-time-col { 
+            color: var(--shortest-lap-color) !important;
+        }
+
+        .lap-row.stop-row { 
+            background: rgba(62, 166, 255, 0.1); 
+            border-bottom: 1px solid var(--stop-row-color); 
+        }
+        .lap-row.stop-row .col-index { color: var(--stop-row-color); font-weight: bold; }
+        .lap-row.stop-row .lap-time { color: var(--stop-row-color); }
+        .lap-row.stop-row .total-time-col { color: var(--stop-row-color); }
+
+        /* --- سكرول بار --- */
+        .laps-list::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        .laps-list::-webkit-scrollbar-track {
+            background: #121212;
+            border-radius: 4px;
+        }
+
+        .laps-list::-webkit-scrollbar-thumb {
+            background: #333;
+            border-radius: 4px;
+            border: 2px solid #121212;
+        }
+
+        .laps-list::-webkit-scrollbar-thumb:hover {
+            background: #444;
+        }
+
+        .laps-list {
+            scrollbar-width: thin;
+            scrollbar-color: #333 #121212;
+        }
+
+        .laps-list:empty::after {
+            content: "No laps recorded";
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100px;
+            color: #666;
+            font-family: 'Roboto', sans-serif;
+            font-size: 14px;
+        }
+
+        @media (max-width: 150px) {
+            .display-area { height: 100%; }
+            .controls-area { position: absolute; bottom: 0; height: 100%; pointer-events: none; background: transparent; }
+            .table-container, .side-btn { display: none !important; }
+            .buttons-row { pointer-events: auto; }
+            .main-btn { width: 40vmin; height: 40vmin; opacity: 0.3; background: transparent; border: 2px solid var(--neon-green); }
+        }
+
+        @media (max-height: 600px) {
+            .display-area { height: 40%; }
+            .controls-area { height: 60%; }
+            .lap-row { padding: 8px 0; min-height: 36px; }
+            .main-time { font-size: 28vmin; }
+        }
+
+        @media (max-width: 768px) {
+            .lap-row { font-size: 13px; }
+            .lap-row .lap-time, .lap-row .total-time-col { font-size: 13px; }
+            .copy-btn { width: 25px; height: 25px; margin-left: 10px; }
+            .copy-btn svg { width: 14px; height: 14px; }
+            .copy-all-btn { width: 20px; height: 20px; }
+            .copy-all-btn svg { width: 12px; height: 12px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="display-area">
+        <div class="lap-timer-label">LAP TIME</div>
+        <div class="main-time" id="lapDisplay">00:00<span class="milliseconds">.00</span></div>
+        <div class="total-time-box">
+            <div class="total-label">TOTAL TIME</div>
+            <div class="total-time" id="totalDisplay">00:00.00</div>
+        </div>
+    </div>
+
+    <div class="controls-area">
+        <div class="buttons-row">
+            <button class="side-btn" id="lapResetBtn" disabled>
+                <span id="lapResetText">LAP</span>
+            </button>
+
+            <button class="main-btn" id="startPauseBtn">
+                <svg class="btn-icon" viewBox="0 0 24 24" id="playIcon"><path d="M8 5v14l11-7z"/></svg>
+                <svg class="btn-icon" viewBox="0 0 24 24" id="pauseIcon" style="display:none"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+            </button>
+
+            <button class="side-btn stop-btn" id="stopBtn" disabled>
+                <svg style="width:20px; height:20px; fill:currentColor;" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>
+                <span style="font-size:10px; margin-top:2px;">STOP</span>
+            </button>
+        </div>
+
+        <div class="table-container">
+            <div class="table-header">
+                <span class="col-index">NO.</span>
+                <span class="col-lap">LAP TIME</span>
+                <span class="col-total">TOTAL
+                    <button class="copy-all-btn" id="copyAllBtn" title="Copy All Laps">
+                        <svg viewBox="0 0 24 24"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>
+                    </button>
+                </span>
+            </div>
+            <div class="laps-list" id="lapsList">
+                <!-- النتائج -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let startTime = 0, elapsedTime = 0;
+        let lapStartTime = 0, lapElapsedTime = 0;
+        let timerInterval;
+        let isRunning = false, isPaused = false;
+        let lapCount = 0; // بدينا من 0 بدل 1
+        
+        let lapsData = []; 
+        let allLaps = [];
+
+        const lapDisplay = document.getElementById('lapDisplay');
+        const totalDisplay = document.getElementById('totalDisplay');
+        const startPauseBtn = document.getElementById('startPauseBtn');
+        const lapResetBtn = document.getElementById('lapResetBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const lapResetText = document.getElementById('lapResetText');
+        const playIcon = document.getElementById('playIcon');
+        const pauseIcon = document.getElementById('pauseIcon');
+        const lapsList = document.getElementById('lapsList');
+
+        startPauseBtn.addEventListener('click', () => {
+            if (!isRunning) startTimer();
+            else if (isPaused) startTimer();
+            else pauseTimer();
+        });
+
+        stopBtn.addEventListener('click', () => {
+            if (isRunning || isPaused) {
+                recordLap(true); 
+                fullStop();
+            }
+        });
+
+        lapResetBtn.addEventListener('click', () => {
+            if (isRunning && !isPaused) recordLap(false);
+            else resetTimer();
+        });
+
+        function startTimer() {
+            isRunning = true; isPaused = false;
+            startTime = Date.now() - elapsedTime;
+            lapStartTime = Date.now() - lapElapsedTime;
+            timerInterval = setInterval(updateTime, 10);
+            playIcon.style.display = 'none'; pauseIcon.style.display = 'block';
+            startPauseBtn.classList.remove('paused');
+            stopBtn.disabled = false; lapResetBtn.disabled = false;
+            lapResetText.innerText = "LAP";
+        }
+
+        function pauseTimer() {
+            isPaused = true; clearInterval(timerInterval);
+            playIcon.style.display = 'block'; pauseIcon.style.display = 'none';
+            startPauseBtn.classList.add('paused'); lapResetText.innerText = "RESET";
+        }
+
+        function fullStop() {
+            isRunning = false; isPaused = false; clearInterval(timerInterval);
+            playIcon.style.display = 'block'; pauseIcon.style.display = 'none';
+            startPauseBtn.classList.remove('paused'); stopBtn.disabled = true;
+            lapResetText.innerText = "RESET";
+        }
+
+        function resetTimer() {
+            fullStop();
+            elapsedTime = 0; lapElapsedTime = 0; lapCount = 0;
+            lapsData = []; 
+            allLaps = [];
+            updateDisplay(0, 0);
+            lapsList.innerHTML = '';
+            lapResetBtn.disabled = true; lapResetText.innerText = "LAP";
+        }
+
+        // دالة نسخ النص الفردي
+        function copyToClipboard(text, btnElement) {
+            navigator.clipboard.writeText(text).then(() => {
+                const originalIcon = btnElement.innerHTML;
+                btnElement.innerHTML = `<svg viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>`;
+                btnElement.classList.add('copied');
+                
+                setTimeout(() => {
+                    btnElement.innerHTML = originalIcon;
+                    btnElement.classList.remove('copied');
+                }, 1500);
+            }).catch(err => {
+                console.error('Failed to copy: ', err);
+            });
+        }
+
+        // دالة لنسخ جميع الـ laps
+        function copyAllLaps() {
+            const lapRows = document.querySelectorAll('.lap-row:not(.stop-row)');
+            const stopRows = document.querySelectorAll('.lap-row.stop-row');
+            
+            if (lapRows.length === 0 && stopRows.length === 0) {
+                return;
+            }
+            
+            let copyText = "LAP TIMES REPORT\n";
+            copyText += "================\n\n";
+            
+            // استخدم مصفوفة allLaps للحصول على الترتيب الصحيح
+            if (allLaps.length > 0) {
+                copyText += "LAPS:\n";
+                allLaps.forEach(lap => {
+                    const lapNumber = `#${lap.number < 10 ? '0'+lap.number : lap.number}`;
+                    copyText += `${lapNumber} - Lap Time: ${lap.lapTime} - Total: ${lap.totalTime}\n`;
+                });
+                copyText += "\n";
+            }
+            
+            // جمع سطور STOP
+            if (stopRows.length > 0) {
+                copyText += "STOP TIMES:\n";
+                Array.from(stopRows).reverse().forEach(row => {
+                    const lapTime = row.querySelector('.lap-time').textContent;
+                    const totalTime = row.querySelector('.total-time-col').textContent;
+                    copyText += `STOP - Lap Time: ${lapTime} - Total: ${totalTime}\n`;
+                });
+            }
+            
+            // إضافة إحصائيات
+            if (lapsData.length > 0) {
+                const lapTimes = lapsData.map(lap => lap.time);
+                const fastestLap = Math.min(...lapTimes);
+                const slowestLap = Math.max(...lapTimes);
+                const averageLap = lapTimes.reduce((a, b) => a + b, 0) / lapTimes.length;
+                
+                copyText += "\n================\n";
+                copyText += "STATISTICS:\n";
+                copyText += `Total Laps: ${lapTimes.length}\n`;
+                copyText += `Fastest Lap: ${formatTime(fastestLap)}\n`;
+                copyText += `Slowest Lap: ${formatTime(slowestLap)}\n`;
+                copyText += `Average Lap: ${formatTime(averageLap)}\n`;
+                copyText += `Total Time: ${formatTime(elapsedTime)}\n`;
+            }
+            
+            const copyBtn = document.getElementById('copyAllBtn');
+            navigator.clipboard.writeText(copyText).then(() => {
+                const originalIcon = copyBtn.innerHTML;
+                copyBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>`;
+                copyBtn.classList.add('copied');
+                
+                setTimeout(() => {
+                    copyBtn.innerHTML = originalIcon;
+                    copyBtn.classList.remove('copied');
+                }, 1500);
+            }).catch(err => {
+                console.error('Failed to copy: ', err);
+            });
+        }
+
+        document.getElementById('copyAllBtn').addEventListener('click', copyAllLaps);
+
+        function recordLap(isStop = false) {
+            const currentLapTime = lapElapsedTime;
+            const lapTimeFormatted = formatTime(lapElapsedTime);
+            const totalTimeFormatted = formatTime(elapsedTime);
+            
+            const li = document.createElement('div');
+            
+            let copyTextString = "";
+            let indexLabel = "";
+
+            if (isStop) {
+                indexLabel = "END";
+                copyTextString = `STOP - Lap Time: ${lapTimeFormatted} - Total Time: ${totalTimeFormatted}`;
+                li.className = 'lap-row stop-row';
+            } else {
+                // زيادة lapCount هنا قبل ما نستعملوه
+                lapCount++;
+                const displayLapNumber = lapCount;
+                const rowId = 'lap-row-' + displayLapNumber; 
+                li.id = rowId;
+                
+                indexLabel = `#${displayLapNumber < 10 ? '0'+displayLapNumber : displayLapNumber}`;
+                copyTextString = `Lap ${indexLabel} - Time: ${lapTimeFormatted} - Total: ${totalTimeFormatted}`;
+                li.className = 'lap-row';
+                
+                // حفظ الـ lap في مصفوفة allLaps بالترتيب الصحيح
+                allLaps.push({
+                    number: displayLapNumber,
+                    lapTime: lapTimeFormatted,
+                    totalTime: totalTimeFormatted,
+                    time: currentLapTime
+                });
+                
+                // حفظ في lapsData للمقارنة
+                lapsData.push({ 
+                    id: rowId, 
+                    time: currentLapTime, 
+                    number: displayLapNumber 
+                });
+            }
+
+            li.innerHTML = `
+                <span class="col-index">${indexLabel}</span>
+                <span class="lap-time">${lapTimeFormatted}</span>
+                <span class="total-time-col">${totalTimeFormatted}</span>
+                <button class="copy-btn" onclick="copyToClipboard('${copyTextString}', this)" title="Copy Row">
+                    <svg viewBox="0 0 24 24"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>
+                </button>
+            `;
+
+            lapsList.prepend(li);
+            
+            if (!isStop) {
+                // تحديث أرقام الـ laps الموجودين بعد إضافة lap جديد
+                updateLapNumbers();
+                
+                setTimeout(() => { updateLapColors(); }, 0);
+                lapStartTime = Date.now();
+                lapElapsedTime = 0;
+            }
+            
+            setTimeout(() => {
+                if (lapsList.scrollHeight > lapsList.clientHeight) {
+                    lapsList.style.overflowY = 'auto';
+                }
+            }, 100);
+        }
+
+        // دالة لتحديث أرقام الـ laps في الجدول
+        function updateLapNumbers() {
+            const lapRows = document.querySelectorAll('.lap-row:not(.stop-row)');
+            const rowsArray = Array.from(lapRows);
+            
+            // نرتب الأسطر من الأعلى إلى الأسفل (من الأحدث إلى الأقدم)
+            rowsArray.forEach((row, index) => {
+                const rowNumber = rowsArray.length - index;
+                const lapNumberSpan = row.querySelector('.col-index');
+                const copyBtn = row.querySelector('.copy-btn');
+                
+                if (lapNumberSpan && rowNumber >= 1) {
+                    const formattedNumber = rowNumber < 10 ? '0' + rowNumber : rowNumber;
+                    lapNumberSpan.textContent = `#${formattedNumber}`;
+                    
+                    // تحديث نص النسخ
+                    if (copyBtn) {
+                        const lapTime = row.querySelector('.lap-time').textContent;
+                        const totalTime = row.querySelector('.total-time-col').textContent;
+                        copyBtn.setAttribute('onclick', `copyToClipboard('Lap #${formattedNumber} - Time: ${lapTime} - Total: ${totalTime}', this)`);
+                        
+                        // تحديث الـ ID
+                        row.id = 'lap-row-' + rowNumber;
+                        
+                        // تحديث الـ number في lapsData
+                        const lapData = lapsData.find(l => l.id === row.id || (row.id && l.id && row.id.includes(l.id)));
+                        if (lapData) {
+                            lapData.number = rowNumber;
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateLapColors() {
+            if (lapsData.length === 0) return;
+            let maxTime = -1; let minTime = Infinity;
+            let maxId = null; let minId = null;
+
+            lapsData.forEach(lap => {
+                if (lap.time > maxTime) { maxTime = lap.time; maxId = lap.id; }
+                if (lap.time < minTime) { minTime = lap.time; minId = lap.id; }
+            });
+
+            // تحديث الـ IDs في lapsData
+            lapsData.forEach(lap => {
+                const newId = 'lap-row-' + lap.number;
+                lap.id = newId;
+            });
+
+            // تحديث الألوان
+            lapsData.forEach(lap => {
+                const el = document.getElementById(lap.id);
+                if (el) {
+                    el.classList.remove('longest-lap');
+                    el.classList.remove('shortest-lap');
+                    if (lap.id === maxId) el.classList.add('longest-lap');
+                    else if (lap.id === minId) el.classList.add('shortest-lap');
+                }
+            });
+        }
+
+        function updateTime() {
+            const now = Date.now();
+            elapsedTime = now - startTime;
+            lapElapsedTime = now - lapStartTime;
+            updateDisplay(elapsedTime, lapElapsedTime);
+        }
+
+        function updateDisplay(total, lap) {
+            lapDisplay.innerHTML = formatBigTime(lap);
+            totalDisplay.innerText = formatTime(total);
+        }
+
+        function formatBigTime(ms) {
+            let mins = Math.floor(ms / 60000);
+            let secs = Math.floor((ms % 60000) / 1000);
+            let centis = Math.floor((ms % 1000) / 10);
+            mins = mins < 10 ? '0' + mins : mins;
+            secs = secs < 10 ? '0' + secs : secs;
+            centis = centis < 10 ? '0' + centis : centis;
+            return `${mins}:${secs}<span class="milliseconds">.${centis}</span>`;
+        }
+
+        function formatTime(ms) {
+            let mins = Math.floor(ms / 60000);
+            let secs = Math.floor((ms % 60000) / 1000);
+            let centis = Math.floor((ms % 1000) / 10);
+            mins = mins < 10 ? '0' + mins : mins;
+            secs = secs < 10 ? '0' + secs : secs;
+            centis = centis < 10 ? '0' + centis : centis;
+            return `${mins}:${secs}.${centis}`;
+        }
+    </script>
+</body>
+</html>
